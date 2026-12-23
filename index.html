@@ -3,14 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' https: data:;">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://cdn.sheetjs.com; style-src 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src https://fonts.gstatic.com https://cdnjs.cloudflare.com; img-src 'self' data:; connect-src https://api.github.com https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
     <meta name="referrer" content="no-referrer">
     <meta name="author" content="Douglas Alexandre dos Santos">
     <title>PassMan v4.0 (Authored)</title>
     
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet" integrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw==" crossorigin="anonymous">
     <link href="https://fonts.googleapis.com/css2?family=VT323&family=IBM+Plex+Mono:wght@500&family=Courier+Prime:wght@400;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <script src="https://cdn.sheetjs.com/xlsx-0.20.0/package/dist/xlsx.full.min.js"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT" crossorigin="anonymous"></script>
     
     <style id="theme-dos">
         :root {
@@ -495,6 +495,7 @@
             <button id="btnExportSystems" disabled title="Exportar Sistemas (Hub)"><i class="fas fa-file-export"></i> <span>Exp.Sys</span></button>
             
             <div style="width:1px; height:24px; background:var(--border); margin:0 8px;"></div>
+            <button class="action-btn" id="btnChangePwd" disabled title="Trocar senha mestra" aria-label="Trocar senha mestra"><i class="fas fa-key"></i></button>
             <button class="danger" id="btnLock" disabled title="Bloquear"><i class="fas fa-lock"></i></button>
             <div style="width:1px; height:24px; background:var(--border); margin:0 8px;"></div>
             <span id="ghStatusBadge" class="gh-status disconnected" title="GitHub Sync"><i class="fab fa-github"></i> <span id="ghStatusText">Offline</span></span>
@@ -601,6 +602,23 @@
             </div>
             <div class="modal-footer hidden" id="modalFooterUnlock" style="border:none;">
                 <button class="primary" style="width:100%" id="btnModalUnlock">DESBLOQUEAR</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="changePwdModal">
+        <div class="modal">
+            <h2 style="margin-bottom:15px;">Trocar Senha Mestra</h2>
+            <label class="field-label" for="curPwd">Senha atual</label>
+            <input type="password" id="curPwd" autocomplete="off">
+            <label class="field-label" for="newPwd">Nova senha (mínimo 16 caracteres)</label>
+            <input type="password" id="newPwd" autocomplete="off" placeholder="5 ou 6 palavras aleatórias">
+            <label class="field-label" for="newPwd2">Repita a nova senha</label>
+            <input type="password" id="newPwd2" autocomplete="off">
+            <p style="margin-bottom:10px;">Anote em um lugar seguro: sem ela não há como recuperar o cofre.</p>
+            <div class="modal-footer">
+                <button id="btnCancelPwd" style="background:transparent; border:var(--line) solid var(--border);">Cancelar</button>
+                <button class="primary" id="btnSavePwd">TROCAR SENHA</button>
             </div>
         </div>
     </div>
@@ -723,12 +741,12 @@
     <div class="modal-overlay" id="ghConfigModal">
         <div class="modal" style="max-width:480px;">
             <h2 style="margin-bottom:6px; display:flex; align-items:center; gap:10px;"><i class="fab fa-github"></i> GitHub Sync</h2>
-            <p style="color:var(--text-muted); font-size:0.85rem; font-family:var(--font-ui); margin-bottom:20px;">Suas credenciais ficam salvas apenas neste navegador (localStorage).</p>
+            <p style="color:var(--text-muted); font-size:0.85rem; font-family:var(--font-ui); margin-bottom:20px;">O token é gravado neste navegador criptografado com a sua senha mestra.</p>
 
             <div class="gh-config-row">
                 <label>Personal Access Token</label>
-                <input type="password" id="ghToken" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx" autocomplete="off">
-                <span class="gh-hint">Token com permissão <strong>repo</strong>. <a href="https://github.com/settings/tokens/new?scopes=repo&description=PassMan" target="_blank" rel="noopener">Criar token →</a></span>
+                <input type="password" id="ghToken" placeholder="github_pat_..." autocomplete="off">
+                <span class="gh-hint">Só para o repositório do cofre, com <strong>Contents: Read and write</strong>. <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Criar token →</a></span>
             </div>
             <div class="gh-config-row">
                 <label>Usuário / Organização</label>
@@ -748,7 +766,7 @@
                 <strong style="color:var(--text-main);">Como configurar:</strong><br>
                 1. Crie um repositório <strong>privado</strong> no GitHub<br>
                 2. Faça upload do seu <code>vault.json</code> nele<br>
-                3. Crie um <a href="https://github.com/settings/tokens/new?scopes=repo&description=PassMan" target="_blank" rel="noopener">Personal Access Token</a> com escopo <strong>repo</strong><br>
+                3. Crie um <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">token</a> restrito a esse repositório, com <strong>Contents: Read and write</strong><br>
                 4. Preencha os campos acima e clique em Conectar
             </div>
 
@@ -770,7 +788,7 @@
             { category: "Monitoramento", icon: "fas fa-chart-line", items: [ { name: "Monitoramento AWS", url: "https://health.aws.amazon.com/health/status", icon: "fas fa-key" }, { name: "Monitoramento SAP BTP", url: "https://me.sap.com/systemsprovisioning/availability", icon: "fas fa-bell" } ] }
         ];
 
-        const PBKDF2_ITERATIONS = 310000, SALT_LEN = 16, IV_LEN = 12;
+        const PBKDF2_ITERATIONS = 600000, PBKDF2_LEGACY = 310000, MIN_MASTER_LEN = 16, SALT_LEN = 16, IV_LEN = 12;
         let vault = { header: null, entries: [], hubItems: [], hubCategories: ["Geral"] }, masterKey = null, currentVaultData = null, isLocked = true, selectedId = null, fileHandle = null, hubMode = false, tempLinkedSystems = [];
 
         // OPSEC CONSTANTS
@@ -786,26 +804,26 @@
         async function saveFileHandleToDB(h) { const db=await getDB(); await db.transaction('handles','readwrite').objectStore('handles').put({id:'lastFile', handle:h, name:h.name}); }
         async function getLastFileHandle() { try{ const db=await getDB(); return new Promise(r=>{const req=db.transaction('handles','readonly').objectStore('handles').get('lastFile'); req.onsuccess=()=>r(req.result); req.onerror=()=>r(null);}); }catch(e){return null;} }
 
-        async function deriveKey(pwd, salt) {
+        async function deriveKey(pwd, salt, iterations = PBKDF2_LEGACY) {
             const enc = new TextEncoder();
             const km = await crypto.subtle.importKey("raw", enc.encode(pwd), { name: "PBKDF2" }, false, ["deriveKey"]);
-            return crypto.subtle.deriveKey({ name: "PBKDF2", salt: salt, iterations: PBKDF2_ITERATIONS, hash: "SHA-256" }, km, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+            return crypto.subtle.deriveKey({ name: "PBKDF2", salt: salt, iterations: iterations, hash: "SHA-256" }, km, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
         }
         async function encryptVault() {
             if (!masterKey) return null;
+            const { version, kdf } = vault.header; // lido junto com a chave, antes de qualquer await
             const iv = crypto.getRandomValues(new Uint8Array(IV_LEN));
             // Inclui config do GitHub dentro do vault criptografado
-            const ghConfig = ghLoadConfig();
             const dataEnc = new TextEncoder().encode(JSON.stringify({ entries: vault.entries, hubItems: vault.hubItems, hubCategories: vault.hubCategories, ghConfig: ghConfig }));
             const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, masterKey, dataEnc);
-            return { version: vault.header.version, kdf: vault.header.kdf, payload: { nonce: bufToB64(iv), ciphertext: bufToB64(ct) } };
+            return { version, kdf, payload: { nonce: bufToB64(iv), ciphertext: bufToB64(ct) } };
         }
         async function decryptVault(json, pwd) {
             try {
                 const salt = b64ToBuf(json.kdf.salt);
                 const iv = b64ToBuf(json.payload.nonce);
                 const ct = b64ToBuf(json.payload.ciphertext);
-                const key = await deriveKey(pwd, salt);
+                const key = await deriveKey(pwd, salt, json.kdf.iterations);
                 const decrypted = await crypto.subtle.decrypt({ name: "AES-GCM", iv: iv }, key, ct);
                 const data = JSON.parse(new TextDecoder().decode(decrypted));
                 masterKey = key;
@@ -814,10 +832,10 @@
                 vault.hubItems = data.hubItems || defaultBtpLinks;
                 vault.hubCategories = normalizeHubCategories(data.hubCategories, vault.hubItems);
                 // Restaura config do GitHub do vault (se existir) para o localStorage
-                if (data.ghConfig && data.ghConfig.token) {
-                    ghSaveConfig(data.ghConfig);
-                    ghUpdateUI();
-                }
+                // O token já em uso vale mais que o gravado no cofre, que pode ter sido revogado
+                if (!ghConfig.token) await ghUnwrapToken(key);
+                if (!ghConfig.token && data.ghConfig && data.ghConfig.token) ghConfig = data.ghConfig;
+                ghVaultOutdated = !!ghConfig.token && (!data.ghConfig || data.ghConfig.token !== ghConfig.token);
                 return true;
             } catch (e) { return false; }
         }
@@ -871,6 +889,9 @@
             // Se GitHub já está configurado neste browser, carrega direto
             if (ghIsConfigured()) {
                 await ghLoadVault();
+            } else if (ghStored().ct) {
+                ghUpdateUI();
+                showUnlockModal();
             } else {
                 // Tenta bootstrap: carrega vault via URL raw do GitHub (sem token)
                 // O vault.json fica em repositório público — só o conteúdo é criptografado
@@ -945,6 +966,14 @@
             document.getElementById('btnModalCreate').addEventListener('click', createNewVault);
             document.getElementById('btnModalUnlock').addEventListener('click', unlockVault);
             document.getElementById('masterPwd').addEventListener('keypress', (e) => { if(e.keyCode==13) unlockVault(); });
+
+            // Troca de senha mestra
+            document.getElementById('btnChangePwd').addEventListener('click', openChangePwd);
+            document.getElementById('btnSavePwd').addEventListener('click', changeMasterPassword);
+            document.getElementById('btnCancelPwd').addEventListener('click', () => {
+                ['curPwd', 'newPwd', 'newPwd2'].forEach(id => document.getElementById(id).value = '');
+                closeModal('changePwdModal');
+            });
 
             // Add Hub Modal
             document.getElementById('btnSaveHub').addEventListener('click', saveHubSystem);
@@ -1462,7 +1491,7 @@ function openDelHubModal() {
             tempLinkedSystems.forEach((sys, idx) => {
                 // Refactor: Added data-index for Event Delegation
                 const tag = document.createElement('div'); tag.className = 'hub-tag'; 
-                tag.innerHTML = `<span>${sys.name}</span> <i class="fas fa-times" data-index="${idx}"></i>`; 
+                tag.innerHTML = `<span>${escapeHtml(sys.name)}</span> <i class="fas fa-times" data-index="${idx}"></i>`; 
                 container.appendChild(tag);
             });
         }
@@ -1475,7 +1504,7 @@ function openDelHubModal() {
         }
 
         function interactWithSystem(url, name) {
-            window.open(url, '_blank');
+            if (/^https?:/i.test(url)) window.open(url, '_blank', 'noopener');
             if(isLocked) return; 
             
             toggleHub(false); 
@@ -1669,41 +1698,113 @@ function openDelHubModal() {
         }
 
 async function saveSmartVault(forceDownload = true, showNotification = true) {
-            if (isLocked) return;
+            if (isLocked) return false;
             // Modo GitHub: salva na API
             if (ghIsConfigured()) {
                 const ok = await ghSaveVault();
                 if (ok && showNotification) showToast("Cofre salvo no GitHub!");
-                return;
+                return ok;
             }
 
             const encrypted = await encryptVault(); const content = JSON.stringify(encrypted, null, 2);
             currentVaultData = encrypted; // bloquear e desbloquear deve reabrir a versão atual
 
             // Modo local: File System Access API
-            if (fileHandle) { try { const w = await fileHandle.createWritable(); await w.write(content); await w.close(); if(showNotification) showToast("Cofre salvo!"); return; } catch (e) {} }
-            if(forceDownload) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([content], {type:"application/json"})); a.download="vault.json"; a.click(); }
+            if (fileHandle) { try { const w = await fileHandle.createWritable(); await w.write(content); await w.close(); if(showNotification) showToast("Cofre salvo!"); return true; } catch (e) {} }
+            if(forceDownload) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([content], {type:"application/json"})); a.download="vault.json"; a.click(); return true; }
             else if (showNotification) showToast("Alteração ainda não gravada: clique em Salvar no topo");
+            return false;
+        }
+
+        function weakMasterReason(pwd) {
+            if (pwd.length < MIN_MASTER_LEN) return `Use pelo menos ${MIN_MASTER_LEN} caracteres. Dica: 5 ou 6 palavras aleatórias.`;
+            if (new Set(pwd.toLowerCase()).size < 8) return 'Senha muito repetitiva. Use 5 ou 6 palavras aleatórias.';
+            return null;
         }
 
         async function createNewVault() {
+            if (ghIsConfigured() && !confirm('O GitHub está conectado: ao salvar, o cofre novo e VAZIO substituirá o cofre atual no repositório. Continuar?')) return;
             const pwd = prompt("Nova Senha Mestra:"); if(!pwd) return;
+            const weak = weakMasterReason(pwd); if (weak) return alert(weak);
             const salt = crypto.getRandomValues(new Uint8Array(SALT_LEN));
+            const key = await deriveKey(pwd, salt, PBKDF2_ITERATIONS);
             vault = { header: {version:1, kdf:{salt:bufToB64(salt), iterations:PBKDF2_ITERATIONS}}, entries:[], hubItems: defaultBtpLinks, hubCategories: normalizeHubCategories(null, defaultBtpLinks) };
-            masterKey = await deriveKey(pwd, salt); fileHandle = null; unlockUI();
+            masterKey = key; fileHandle = null; unlockUI();
+        }
+
+        async function isMasterPassword(pwd) {
+            const { salt, iterations } = vault.header.kdf;
+            const key = await deriveKey(pwd, b64ToBuf(salt), iterations);
+            const iv = crypto.getRandomValues(new Uint8Array(IV_LEN));
+            const probe = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, masterKey, new Uint8Array(1));
+            return crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, probe).then(() => true, () => false);
+        }
+
+        function openChangePwd() {
+            ['curPwd', 'newPwd', 'newPwd2'].forEach(id => document.getElementById(id).value = '');
+            document.getElementById('changePwdModal').style.display = 'flex';
+            document.getElementById('curPwd').focus();
+        }
+
+        async function changeMasterPassword() {
+            const [cur, pwd, again] = ['curPwd', 'newPwd', 'newPwd2'].map(id => document.getElementById(id).value);
+            const weak = weakMasterReason(pwd);
+            if (weak) return alert(weak);
+            if (pwd !== again) return alert('A confirmação não é igual à nova senha.');
+            if (pwd === cur) return alert('A nova senha precisa ser diferente da atual.');
+
+            const btn = document.getElementById('btnSavePwd');
+            btn.disabled = true;
+            try {
+                if (!await isMasterPassword(cur)) return alert('Senha mestra atual incorreta.');
+                const salt = crypto.getRandomValues(new Uint8Array(SALT_LEN));
+                const key = await deriveKey(pwd, salt, PBKDF2_ITERATIONS);
+                if (isLocked) return;
+
+                const before = { header: vault.header, key: masterKey, data: currentVaultData };
+                vault.header = { version: vault.header.version, kdf: { salt: bufToB64(salt), iterations: PBKDF2_ITERATIONS } };
+                masterKey = key;
+                if (!await saveSmartVault(true, false)) {
+                    if (!isLocked) { vault.header = before.header; masterKey = before.key; }
+                    currentVaultData = before.data;
+                    return alert('A senha mestra NÃO foi trocada, porque o cofre não pôde ser salvo. Continue usando a atual.');
+                }
+                await ghPersist();
+                closeModal('changePwdModal');
+                ['curPwd', 'newPwd', 'newPwd2'].forEach(id => document.getElementById(id).value = '');
+                alert(ghIsConfigured() ? 'Senha mestra trocada e cofre salvo no GitHub. Use a nova senha a partir de agora.' : 'Senha mestra trocada. O arquivo salvo agora só abre com a nova senha.');
+            } finally { btn.disabled = false; }
         }
 
         function showUnlockModal() {
-            document.getElementById('pwdInputContainer').classList.toggle('hidden', !currentVaultData);
-            document.getElementById('modalFooterInit').classList.toggle('hidden', !!currentVaultData);
-            document.getElementById('modalFooterUnlock').classList.toggle('hidden', !currentVaultData);
+            const canUnlock = !!currentVaultData || (!!ghStored().ct && !ghConfig.token);
+            document.getElementById('pwdInputContainer').classList.toggle('hidden', !canUnlock);
+            document.getElementById('modalFooterInit').classList.toggle('hidden', canUnlock);
+            document.getElementById('modalFooterUnlock').classList.toggle('hidden', !canUnlock);
             document.getElementById('passwordModal').style.display = 'flex';
-            if(currentVaultData) document.getElementById('masterPwd').focus();
+            if(canUnlock) document.getElementById('masterPwd').focus();
         }
 
         async function unlockVault() {
-            const pwd = document.getElementById('masterPwd').value;
-            if(await decryptVault(currentVaultData, pwd)) { document.getElementById('masterPwd').value=''; unlockUI(); } else alert("Senha incorreta");
+            const input = document.getElementById('masterPwd'), btn = document.getElementById('btnModalUnlock');
+            const pwd = input.value;
+            if (!pwd || btn.disabled) return;
+            btn.disabled = true;
+            try {
+                // Token protegido pela senha mestra: abre o token, baixa o cofre e só então abre o cofre
+                if (!currentVaultData) {
+                    const { salt, iterations } = ghStored().kdf;
+                    if (!await ghUnwrapToken(await deriveKey(pwd, b64ToBuf(salt), iterations))) {
+                        return alert('Senha incorreta.\n\nSe você trocou a senha mestra em outro computador, digite primeiro a antiga aqui.');
+                    }
+                    await ghLoadVault();
+                    if (!currentVaultData) return;
+                    if (await decryptVault(currentVaultData, pwd)) { input.value = ''; return unlockUI(); }
+                    input.value = '';
+                    return alert('A senha mestra foi trocada em outro computador. Digite agora a senha NOVA.');
+                }
+                if (await decryptVault(currentVaultData, pwd)) { input.value = ''; unlockUI(); } else alert("Senha incorreta");
+            } finally { btn.disabled = false; }
         }
 
         function unlockUI() {
@@ -1711,7 +1812,9 @@ async function saveSmartVault(forceDownload = true, showNotification = true) {
             document.getElementById('passwordModal').style.display = 'none';
             document.getElementById('main-area').classList.remove('blur');
             toggleHub(false);
-            ['btnSave','btnLock','btnAdd','btnEdit','btnDel','btnImport','btnExport','btnImportSystems','btnExportSystems'].forEach(i=>document.getElementById(i).disabled=false);
+            ['btnSave','btnLock','btnAdd','btnEdit','btnDel','btnImport','btnExport','btnImportSystems','btnExportSystems','btnChangePwd'].forEach(i=>document.getElementById(i).disabled=false);
+            ghPersist();
+            if (ghVaultOutdated) { ghVaultOutdated = false; saveSmartVault(false, false); }
             // ghConfig pode ter sido restaurada agora pelo decryptVault — atualiza UI
             ghUpdateUI();
             fixLegacyIcons();
@@ -1728,18 +1831,18 @@ async function saveSmartVault(forceDownload = true, showNotification = true) {
             delete document.getElementById('detPass').dataset.real;
             ['detService','detUser','detPass','detUrl','detNotes','detEnvs','detHubLinks','hubTagsContainer'].forEach(id => document.getElementById(id).textContent = '');
             document.getElementById('detUrl').removeAttribute('href');
-            ['entryId','inpService','inpUser','inpPass','inpUrl','inpNotes','searchInput','masterPwd','ghToken'].forEach(id => document.getElementById(id).value = '');
+            ['entryId','inpService','inpUser','inpPass','inpUrl','inpNotes','searchInput','masterPwd','ghToken','curPwd','newPwd','newPwd2'].forEach(id => document.getElementById(id).value = '');
             document.querySelectorAll('.modal-overlay').forEach(m => m.style.display = 'none');
         }
 
         function lockVault() {
-            isLocked = true; vault.entries=[]; vault.hubItems=[]; masterKey=null;
+            isLocked = true; vault.entries=[]; vault.hubItems=[]; masterKey=null; ghConfig={};
             clearTimeout(autoLockTimer); // Clear timer
             document.getElementById('entryList').innerHTML = '';
             clearSensitiveFields();
             document.getElementById('detailsPanel').classList.remove('active'); 
             document.getElementById('main-area').classList.add('blur');
-            ['btnSave','btnLock','btnImport','btnExport','btnImportSystems','btnExportSystems','btnGhSync'].forEach(i=>document.getElementById(i).disabled=true);
+            ['btnSave','btnLock','btnImport','btnExport','btnImportSystems','btnExportSystems','btnGhSync','btnChangePwd'].forEach(i=>document.getElementById(i).disabled=true);
             toggleHub(false); showUnlockModal();
         }
 
@@ -1883,9 +1986,9 @@ async function saveSmartVault(forceDownload = true, showNotification = true) {
                 linkGroup.style.display = 'block';
                 e.linked_systems.forEach(sys => {
                     const a = document.createElement('a'); 
-                    a.href = sys.url; a.target = '_blank'; a.rel = "noopener noreferrer"; // OpSec
+                    a.href = /^https?:/i.test(sys.url) ? sys.url : '#'; a.target = '_blank'; a.rel = "noopener noreferrer"; // OpSec
                     a.className = 'link-btn';
-                    a.innerHTML = `<span><i class="fas fa-external-link-alt"></i> ${sys.name}</span> <i class="fas fa-chevron-right"></i>`;
+                    a.innerHTML = `<span><i class="fas fa-external-link-alt"></i> ${escapeHtml(sys.name)}</span> <i class="fas fa-chevron-right"></i>`;
                     linkContainer.appendChild(a);
                 });
             } else { linkGroup.style.display = 'none'; }
@@ -2024,13 +2127,34 @@ async function saveSmartVault(forceDownload = true, showNotification = true) {
             }
         }
 
-        function ghLoadConfig() {
+        // O token só fica em memória. No navegador ele é gravado cifrado com a chave do cofre.
+        let ghConfig = {}, ghVaultOutdated = false;
+        function ghStored() {
             try { return JSON.parse(localStorage.getItem(GH_STORAGE_KEY)) || {}; } catch(e) { return {}; }
         }
-        function ghSaveConfig(cfg) {
-            localStorage.setItem(GH_STORAGE_KEY, JSON.stringify(cfg));
+        if (ghStored().token) ghConfig = ghStored(); // formato antigo, em texto puro: regravado cifrado ao desbloquear
+
+        function ghLoadConfig() { return ghConfig; }
+        function ghSaveConfig(cfg) { ghConfig = cfg; return ghPersist(); }
+
+        async function ghPersist() {
+            if (!masterKey || !ghIsConfigured()) return;
+            const { token, owner, repo, path } = ghConfig, kdf = vault.header.kdf;
+            const iv = crypto.getRandomValues(new Uint8Array(IV_LEN));
+            const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, masterKey, new TextEncoder().encode(token));
+            localStorage.setItem(GH_STORAGE_KEY, JSON.stringify({ owner, repo, path, kdf, nonce: bufToB64(iv), ct: bufToB64(ct) }));
+        }
+        async function ghUnwrapToken(key) {
+            const s = ghStored();
+            if (!s.ct) return false;
+            try {
+                const token = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64ToBuf(s.nonce) }, key, b64ToBuf(s.ct)));
+                ghConfig = { token, owner: s.owner, repo: s.repo, path: s.path };
+                return true;
+            } catch(e) { return false; }
         }
         function ghClearConfig() {
+            ghConfig = {};
             localStorage.removeItem(GH_STORAGE_KEY);
         }
         function ghIsConfigured() {
@@ -2052,14 +2176,14 @@ async function saveSmartVault(forceDownload = true, showNotification = true) {
                 ghSetStatus('connected', 'GitHub');
                 if (!isLocked) syncBtn.disabled = false;
             } else {
-                ghSetStatus('disconnected', 'Offline');
+                ghSetStatus('disconnected', ghStored().ct ? 'Bloqueado' : 'Offline');
                 syncBtn.disabled = true;
             }
         }
 
         // Abre modal e preenche campos salvos
         function ghOpenConfigModal() {
-            const c = ghLoadConfig();
+            const c = ghConfig.token ? ghConfig : ghStored();
             document.getElementById('ghToken').value = c.token || '';
             document.getElementById('ghOwner').value = c.owner || '';
             document.getElementById('ghRepo').value = c.repo || '';
@@ -2091,7 +2215,7 @@ async function saveSmartVault(forceDownload = true, showNotification = true) {
                 return alert(`Não foi possível acessar o repositório.\nVerifique o token e o nome do repositório.\n\nDetalhe: ${e.message}`);
             }
 
-            ghSaveConfig({ token, owner, repo, path });
+            await ghSaveConfig({ token, owner, repo, path });
             ghCloseConfigModal();
             ghUpdateUI();
             showToast('GitHub configurado com sucesso!');
@@ -2099,6 +2223,8 @@ async function saveSmartVault(forceDownload = true, showNotification = true) {
             // Se o cofre ainda não foi aberto, tenta carregar do GitHub
             if (isLocked && !currentVaultData) {
                 await ghLoadVault();
+            } else if (!isLocked) {
+                await saveSmartVault(false); // leva o token novo para dentro do cofre
             }
         }
 
@@ -2117,6 +2243,11 @@ async function saveSmartVault(forceDownload = true, showNotification = true) {
                     showToast('vault.json não encontrado no repositório. Crie um novo cofre.');
                     showUnlockModal();
                     return;
+                }
+                if (r.status === 401) {
+                    ghSetStatus('error', 'Token inválido');
+                    alert('O token do GitHub venceu ou foi revogado. Informe um token novo.');
+                    return ghOpenConfigModal();
                 }
                 if (!r.ok) throw new Error(`HTTP ${r.status}`);
                 const data = await r.json();
@@ -2139,8 +2270,9 @@ async function saveSmartVault(forceDownload = true, showNotification = true) {
         // Um envio por vez: dois PUTs simultâneos com o mesmo SHA geram conflito
         function ghSaveVault() {
             if (!ghIsConfigured() || isLocked) return Promise.resolve(false);
+            const cfg = ghConfig;
             const encrypting = encryptVault().then(enc => { if (enc) currentVaultData = enc; return enc; });
-            ghSaveQueue = ghSaveQueue.then(async () => ghPutVault(await encrypting));
+            ghSaveQueue = ghSaveQueue.then(async () => ghPutVault(await encrypting, cfg));
             return ghSaveQueue;
         }
 
@@ -2158,9 +2290,8 @@ async function saveSmartVault(forceDownload = true, showNotification = true) {
         const GH_CONFLICT = 'há uma versão mais nova do cofre no GitHub. Anote o que mudou, recarregue a página e refaça';
 
         // Salva vault.json criptografado no GitHub via API
-        async function ghPutVault(encrypted) {
+        async function ghPutVault(encrypted, c) {
             if (!encrypted) return false;
-            const c = ghLoadConfig();
             const url = `https://api.github.com/repos/${c.owner}/${c.repo}/contents/${c.path}`;
             const headers = { Authorization: `token ${c.token}`, Accept: 'application/vnd.github.v3+json' };
             const content = JSON.stringify(encrypted, null, 2);
