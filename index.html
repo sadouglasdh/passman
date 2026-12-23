@@ -442,6 +442,23 @@
     <style>
         /* Senhas usam fonte com zero marcado, para não confundir O com 0 */
         .field-value #detPass, .modal #inpPass { font-family: 'IBM Plex Mono', Consolas, monospace !important; font-size: 1rem; }
+
+        /* Blocos flutuantes: somem quando a ficha está aberta */
+        .float-field { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+        .details-card:not(.hidden) ~ .float-field { display: none; }
+        .float-tile { position: absolute; top: 0; left: 0; display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 2px; width: 240px; height: 84px; padding: 8px 14px; text-align: left; pointer-events: auto; overflow: hidden; }
+        .float-tile b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; }
+        .float-tile small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        @media (max-width: 768px) { .float-field { display: none; } }
+        html[data-theme="neon"] .float-tile { background: rgba(20,28,46,0.85); border-color: color-mix(in srgb, var(--node) 45%, transparent); border-radius: 12px; box-shadow: 0 0 18px color-mix(in srgb, var(--node) 16%, transparent); line-height: 1.3; }
+        html[data-theme="neon"] .float-tile:hover { background: #141c2e; border-color: var(--node); box-shadow: 0 0 28px color-mix(in srgb, var(--node) 50%, transparent); }
+        html[data-theme="neon"] .float-tile b { font-weight: 600; }
+        html[data-theme="neon"] .float-tile small { color: var(--text-muted); font-weight: 400; }
+        html[data-theme="dos"] .float-tile { background: var(--dos-bg); border: 6px double var(--node); color: var(--node); padding: 3px 10px; line-height: 1.05; }
+        html[data-theme="dos"] .float-tile b { font-weight: 400; }
+        html[data-theme="dos"] .float-tile small { color: var(--dos-white); font-size: 0.9rem; }
+        html[data-theme="dos"] .float-tile:hover { background: var(--node); color: var(--dos-black); }
+        html[data-theme="dos"] .float-tile:hover small { color: var(--dos-black); }
     </style>
     <script>
         const THEMES = ['dos', 'neon'];
@@ -561,6 +578,7 @@
                     <div class="field-value" id="detNotes" style="min-height: 100px; align-items: start; white-space: pre-wrap; line-height: 1.6;">-</div>
                 </div>
             </div>
+            <div class="float-field" id="floatField"></div>
         </div>
     </main>
 
@@ -917,6 +935,7 @@
             document.getElementById('btnDel').addEventListener('click', deleteCurrentEntry);
             document.getElementById('btnCopyUser').addEventListener('click', copyUser);
             document.getElementById('btnTogglePass').addEventListener('click', togglePass);
+            ['btnCopyUser', 'btnCopyPass', 'btnTogglePass', 'detUrl'].forEach(id => document.getElementById(id).addEventListener('click', recordUse));
             document.getElementById('btnCopyPass').addEventListener('click', copyPass);
             document.getElementById('detailsPanel').addEventListener('click', closeDetailsIfBackground);
 
@@ -972,6 +991,21 @@
                     selectEntry(item.dataset.id);
                 }
             });
+
+            // Blocos flutuantes: a ficha cresce a partir do bloco clicado
+            document.getElementById('floatField').addEventListener('click', (e) => {
+                const tile = e.target.closest('.float-tile');
+                if (!tile) return;
+                const from = tile.getBoundingClientRect();
+                selectEntry(tile.dataset.id);
+                if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+                const card = document.getElementById('detailsCard'), to = card.getBoundingClientRect();
+                card.animate([
+                    { transformOrigin: '0 0', transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})`, opacity: 0.3 },
+                    { transformOrigin: '0 0', transform: 'none', opacity: 1 }
+                ], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)' });
+            });
+            new ResizeObserver(resizeFloatField).observe(document.getElementById('floatField'));
 
             // 3. Hub Tags Removal (Delegated)
             document.getElementById('hubTagsContainer').addEventListener('click', (e) => {
@@ -1689,6 +1723,7 @@ async function saveSmartVault(forceDownload = true, showNotification = true) {
 
         function clearSensitiveFields() {
             selectedId = null; tempLinkedSystems = [];
+            syncFloatTiles([]);
             document.getElementById('detailsCard').classList.add('hidden');
             delete document.getElementById('detPass').dataset.real;
             ['detService','detUser','detPass','detUrl','detNotes','detEnvs','detHubLinks','hubTagsContainer'].forEach(id => document.getElementById(id).textContent = '');
@@ -1717,18 +1752,108 @@ async function saveSmartVault(forceDownload = true, showNotification = true) {
             const q = document.getElementById('searchInput').value.toLowerCase();
             clearBtn.style.display = q.length > 0 ? 'block' : 'none'; // Toggle clear button
 
-            vault.entries.filter(e => {
+            const visible = vault.entries.filter(e => {
                 const mainMatch = (e.service+e.username+e.url+(e.notes||'')).toLowerCase().includes(q);
                 const linkMatch = e.linked_systems ? e.linked_systems.some(s => s.name.toLowerCase().includes(q) || s.url.toLowerCase().includes(q)) : false;
                 return mainMatch || linkMatch;
-            }).sort((a,b)=>a.service.localeCompare(b.service)).forEach(e => {
+            }).sort((a,b)=>a.service.localeCompare(b.service));
+            syncFloatTiles(visible);
+            visible.forEach(e => {
                 // Refactor: Added data-id for Event Delegation
                 const li = document.createElement('li'); li.className = `entry-item ${e.id===selectedId?'active':''}`;
                 li.setAttribute('data-id', e.id);
-                li.innerHTML = `<div class="entry-title">${e.service}</div><div class="entry-sub"><span>${e.username}</span></div>`;
+                li.innerHTML = `<div class="entry-title">${escapeHtml(e.service)}</div><div class="entry-sub"><span>${escapeHtml(e.username)}</span></div>`;
                 list.appendChild(li);
             });
         }
+        // --- BLOCOS FLUTUANTES ---
+        const TILE_W = 240, TILE_H = 84, TILE_AREA = 45000; // px² de tela por bloco, para não lotar
+        const TILE_MAX = 10;
+        const floatTiles = new Map();
+        let floatEntries = [], floatSize = { w: 0, h: 0 }, floatFrame = null, floatLast = 0;
+
+        // Uso por credencial: só id e contagem, neste navegador
+        const USAGE_KEY = 'passman_usage';
+        let usageCounted = false;
+        function loadUsage() { try { return JSON.parse(localStorage.getItem(USAGE_KEY)) || {}; } catch(e) { return {}; } }
+        function recordUse() {
+            if (usageCounted || !selectedId) return;
+            usageCounted = true;
+            const usage = loadUsage();
+            usage[selectedId] = (usage[selectedId] || 0) + 1;
+            localStorage.setItem(USAGE_KEY, JSON.stringify(usage));
+        }
+
+        function syncFloatTiles(entries) {
+            const usage = loadUsage();
+            floatEntries = [...entries].sort((a, b) => (usage[b.id] || 0) - (usage[a.id] || 0)).slice(0, TILE_MAX);
+            layoutFloatTiles();
+        }
+
+        function resizeFloatField([entry]) {
+            floatSize = { w: entry.contentRect.width, h: entry.contentRect.height };
+            layoutFloatTiles();
+        }
+
+        function layoutFloatTiles() {
+            const { w, h } = floatSize;
+            const field = document.getElementById('floatField');
+            const hidden = w < TILE_W || h < TILE_H;
+            const shown = hidden && floatEntries.length ? floatEntries.filter(e => floatTiles.has(e.id)) : floatEntries.slice(0, Math.floor(w * h / TILE_AREA));
+            const ids = new Set(shown.map(e => e.id));
+            floatTiles.forEach((t, id) => { if (!ids.has(id)) { t.el.remove(); floatTiles.delete(id); } });
+
+            const cols = Math.max(1, Math.floor(w / (TILE_W + 20))), rows = Math.max(1, Math.floor(h / (TILE_H + 20)));
+            const cells = Array.from({ length: cols * rows }, (_, i) => i).sort(() => Math.random() - 0.5);
+            shown.forEach((e, i) => {
+                let t = floatTiles.get(e.id);
+                if (!t) {
+                    const el = document.createElement('button');
+                    el.type = 'button'; el.className = 'float-tile'; el.dataset.id = e.id;
+                    el.append(document.createElement('b'), document.createElement('small'));
+                    el.style.setProperty('--node', HUB_COLORS[i % HUB_COLORS.length]);
+                    const cell = cells[i % cells.length], angle = Math.random() * Math.PI * 2, speed = 18 + Math.random() * 22;
+                    t = { el, x: (cell % cols) * (w / cols) + 10, y: Math.floor(cell / cols) * (h / rows) + 10, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed };
+                    floatTiles.set(e.id, t); field.appendChild(el);
+                }
+                t.el.firstChild.textContent = e.service; t.el.lastChild.textContent = e.username;
+                if (!hidden) placeFloatTile(t);
+            });
+
+            cancelAnimationFrame(floatFrame); floatFrame = null;
+            if (!hidden && floatTiles.size && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                floatLast = performance.now(); floatFrame = requestAnimationFrame(stepFloatTiles);
+            }
+        }
+
+        function placeFloatTile(t) {
+            const maxX = floatSize.w - TILE_W, maxY = floatSize.h - TILE_H;
+            if (t.x < 0) { t.x = 0; t.vx = Math.abs(t.vx); } else if (t.x > maxX) { t.x = maxX; t.vx = -Math.abs(t.vx); }
+            if (t.y < 0) { t.y = 0; t.vy = Math.abs(t.vy); } else if (t.y > maxY) { t.y = maxY; t.vy = -Math.abs(t.vy); }
+            t.el.style.translate = `${t.x}px ${t.y}px`;
+        }
+
+        function stepFloatTiles(now) {
+            const dt = Math.min(now - floatLast, 50) / 1000; floatLast = now;
+            const tiles = [...floatTiles.values()];
+            tiles.forEach(t => {
+                t.held = t.el.matches(':hover, :focus-visible');
+                if (!t.held) { t.x += t.vx * dt; t.y += t.vy * dt; }
+            });
+            for (let i = 0; i < tiles.length; i++) for (let j = i + 1; j < tiles.length; j++) {
+                const a = tiles[i], b = tiles[j];
+                const ox = TILE_W + 8 - Math.abs(a.x - b.x), oy = TILE_H + 8 - Math.abs(a.y - b.y);
+                if (ox <= 0 || oy <= 0) continue;
+                // Afasta e rebate no eixo de menor sobreposição
+                const [p, v, o] = ox < oy ? ['x', 'vx', ox] : ['y', 'vy', oy];
+                const dir = a[p] < b[p] ? -1 : 1;
+                if (!a.held) { a[p] += dir * o / (b.held ? 1 : 2); a[v] = dir * Math.abs(a[v]); }
+                if (!b.held) { b[p] -= dir * o / (a.held ? 1 : 2); b[v] = -dir * Math.abs(b[v]); }
+            }
+            tiles.forEach(placeFloatTile);
+            floatFrame = requestAnimationFrame(stepFloatTiles);
+        }
+
         let debounceTimer; function debounceSearch(){ clearTimeout(debounceTimer); debounceTimer=setTimeout(renderList, 300); }
         function clearSearch() { document.getElementById('searchInput').value = ''; renderList(); document.getElementById('searchInput').focus(); }
 
@@ -1741,7 +1866,7 @@ async function saveSmartVault(forceDownload = true, showNotification = true) {
         }
 
         function selectEntry(id) {
-            selectedId = id; renderList();
+            selectedId = id; usageCounted = false; renderList();
             const e = vault.entries.find(x => x.id === id); if (!e) return;
             document.getElementById('detService').textContent = e.service;
             document.getElementById('detUser').textContent = e.username;
